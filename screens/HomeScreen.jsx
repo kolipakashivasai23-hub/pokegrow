@@ -9,15 +9,18 @@ import {
   ActivityIndicator, 
   Animated,
   Modal,
-  Alert
+  Alert,
+  Platform,
+  Linking
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useStore } from '../store/useStore';
 import { COLORS } from '../constants/colors';
 import { POKEMON_LINES, SPRITE_URL } from '../constants/pokemon';
 import { supabase } from '../lib/supabase';
+import PokemonSprite from '../components/PokemonSprite';
 import { DAILY_QUOTES } from '../constants/quotes';
 import { sendStreakWarning, sendEvolutionReady } from '../lib/notifications';
 import { getTrainerLevelInfo } from '../lib/trainerLevel';
@@ -220,7 +223,9 @@ function PokeCompanionCard({ entry, pokemonNicknames, goals, appStats, completeG
             </View>
             <View style={styles.spriteContainer}>
               {mood.key === 'sleeping' && <Text style={styles.zzzText}>Zzz...</Text>}
-              <Animated.Image source={{ uri: SPRITE_URL(entry.stage?.id ?? 4) }} style={spriteStyle} />
+              <Animated.View style={spriteStyle}>
+                <PokemonSprite pokemonId={entry.stage?.id ?? 4} size={70} />
+              </Animated.View>
             </View>
           </View>
 
@@ -286,6 +291,7 @@ function PokeCompanionCard({ entry, pokemonNicknames, goals, appStats, completeG
 
 
 export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
   const { 
     goals = [], 
     pokemonRoster = [], 
@@ -392,6 +398,36 @@ export default function HomeScreen() {
       }
     }
     loadHomeData();
+
+    // Check battery optimization for reliable notifications on Android
+    async function checkBatteryOptimisation() {
+      if (Platform.OS === 'android') {
+        try {
+          const shown = await AsyncStorage.getItem('battery_prompt_shown');
+          if (shown) return;
+
+          await AsyncStorage.setItem('battery_prompt_shown', 'true');
+
+          Alert.alert(
+            '🔋 Enable Reliable Notifications',
+            'To receive PokéGrow notifications on time, please disable battery optimisation for this app.\n\nSettings → Apps → PokéGrow → Battery → Unrestricted',
+            [
+              {
+                text: 'Open Settings',
+                onPress: () => Linking.openSettings(),
+              },
+              {
+                text: 'Later',
+                style: 'cancel',
+              },
+            ]
+          );
+        } catch (e) {
+          console.warn('Battery optimisation check error:', e);
+        }
+      }
+    }
+    checkBatteryOptimisation();
   }, []);
 
   useEffect(() => {
@@ -507,14 +543,14 @@ export default function HomeScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.safe, styles.centerWrapper]}>
+      <View style={[styles.safe, styles.centerWrapper, { paddingTop: insets.top }]}>
         <ActivityIndicator size="large" color={COLORS.YELLOW} />
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <View style={[styles.safe, { paddingTop: insets.top }]}>
       <ScrollView 
         style={styles.scroll} 
         showsVerticalScrollIndicator={false} 
@@ -568,10 +604,7 @@ export default function HomeScreen() {
 
         {/* Floating Minimalist Mascot Card */}
         <View style={styles.mascotCard}>
-          <Image 
-            source={{ uri: SPRITE_URL(722) }} 
-            style={styles.mascotSprite} 
-          />
+          <PokemonSprite pokemonId={722} size={65} />
           <View style={styles.speechBubble}>
             <View style={styles.speechArrow} />
             <Text style={styles.mascotTitle}>ROWLET</Text>
@@ -587,9 +620,9 @@ export default function HomeScreen() {
             onPress={() => setTrainerRoomVisible(true)}
             activeOpacity={0.8}
           >
-            <Image 
-              source={{ uri: SPRITE_URL(companionMessage.companion?.signature_pokemon_id ?? 4) }} 
-              style={styles.companionSupportSprite} 
+            <PokemonSprite 
+              pokemonId={companionMessage.companion?.signature_pokemon_id ?? 4} 
+              size={36} 
             />
             <View style={styles.companionSupportDetails}>
               <Text style={styles.companionSupportHeader}>
@@ -624,7 +657,7 @@ export default function HomeScreen() {
           onPress={() => setTrainerRoomVisible(true)}
           activeOpacity={0.8}
         >
-          <Image source={{ uri: SPRITE_URL(activeRival?.sprite_pokemon_id ?? 9) }} style={styles.rivalSprite} />
+          <PokemonSprite pokemonId={activeRival?.sprite_pokemon_id ?? 9} size={60} />
           <View style={styles.rivalInfo}>
             <View style={styles.rivalHeader}>
               <Text style={styles.rivalTitle}>RIVAL: {(activeRival?.name ?? 'BLUE').toUpperCase()}</Text>
@@ -667,7 +700,7 @@ export default function HomeScreen() {
         {rosterCards.length === 0 ? (
           /* Illustrated empty state */
           <View style={styles.emptyContainer}>
-            <Image source={{ uri: SPRITE_URL(4) }} style={styles.emptySprite} />
+            <PokemonSprite pokemonId={4} size={80} />
             <Text style={styles.emptyTitle}>Your team is waiting!</Text>
             <Text style={styles.emptySubtitle}>Add your first goal 🎯</Text>
           </View>
@@ -734,7 +767,7 @@ export default function HomeScreen() {
 
       {/* Battle/Focus Screen Modal */}
       <BattleScreen visible={battleScreenVisible} onClose={() => setBattleScreenVisible(false)} />
-    </SafeAreaView>
+      </View>
   );
 }
 

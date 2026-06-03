@@ -4,10 +4,11 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Nunito_400Regular, Nunito_700Bold, Nunito_900Black } from '@expo-google-fonts/nunito';
 import { PressStart2P_400Regular } from '@expo-google-fonts/press-start-2p';
-import { useEffect, useState } from 'react';
-import { View, Text, StatusBar, Modal, Platform } from 'react-native';
+import { useEffect, useState, useRef } from 'react';
+import { View, Text, StatusBar, Modal, Platform, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
 
 import HomeScreen from './screens/HomeScreen';
 import GoalsScreen from './screens/GoalsScreen';
@@ -18,18 +19,15 @@ import ProfileScreen from './screens/ProfileScreen';
 import EvolutionScreen from './screens/EvolutionScreen';
 import LegendaryUnlockScreen from './screens/LegendaryUnlockScreen';
 import OnboardingScreen from './screens/OnboardingScreen';
-import SplashScreen from './assets/splash-screen';
+import SplashScreen from './components/SplashScreen';
 import WeeklyReport from './components/WeeklyReport';
 import CompletionToast from './components/CompletionToast';
 import BadgeToast from './components/BadgeToast';
 import ErrorBoundary from './components/ErrorBoundary';
 
 import { useStore } from './store/useStore';
-import { 
-  registerForNotifications, 
-  scheduleMorningReminder, 
-  scheduleEveningReminder 
-} from './lib/notifications';
+import { syncGoalsFromSupabase, syncPokemonFromSupabase } from './lib/supabase';
+import { setupAllNotifications } from './lib/notifications';
 
 const Tab = createBottomTabNavigator();
 
@@ -45,19 +43,57 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showWeeklyReport, setShowWeeklyReport] = useState(false);
 
+  const notificationListener = useRef();
+  const responseListener = useRef();
+  const appState = useRef(AppState.currentState);
+  const navigationRef = useRef();
+
   const pendingEvolution = useStore((state) => state.pendingEvolution);
   const pendingLegendaryUnlock = useStore((state) => state.pendingLegendaryUnlock);
 
   useEffect(() => {
     useStore.getState().resetDailyGoals();
     
+    // Supabase cloud sync
+    syncGoalsFromSupabase(useStore.getState().setGoals);
+    syncPokemonFromSupabase(useStore.getState().pokemonRoster);
+    
     // Initialize Local/Push Notifications
     async function initNotifications() {
-      await registerForNotifications();
-      await scheduleMorningReminder(8, 0);
-      await scheduleEveningReminder(21, 0);
+      if (Platform.OS !== 'web') {
+        const stats = useStore.getState().appStats;
+        await setupAllNotifications(stats, 'Blue', "Smell ya later!");
+      }
     }
     initNotifications();
+
+    // Listen for incoming notifications while app is open
+    if (Platform.OS !== 'web') {
+      notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
+        console.log('Notification received:', notification);
+      });
+
+      // Handle notification taps — navigate to correct screen
+      responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
+        const screen = response.notification.request.content.data?.screen;
+        if (screen && navigationRef.current) {
+          navigationRef.current.navigate(screen);
+        }
+      });
+    }
+
+    // Re-schedule notifications and refresh goals when app comes back to foreground
+    const appStateSubscription = AppState.addEventListener('change', async (nextAppState) => {
+      if (appState.current.match(/inactive|background/) && nextAppState === 'active') {
+        useStore.getState().resetDailyGoals();
+        syncGoalsFromSupabase(useStore.getState().setGoals);
+        if (Platform.OS !== 'web') {
+          const stats = useStore.getState().appStats;
+          await setupAllNotifications(stats, 'Blue', "Smell ya later!");
+        }
+      }
+      appState.current = nextAppState;
+    });
 
     // Check Onboarding
     async function checkOnboarding() {
@@ -81,6 +117,18 @@ export default function App() {
       }
     }
     checkWeeklyReport();
+
+    return () => {
+      if (Platform.OS !== 'web') {
+        if (notificationListener.current) {
+          Notifications.removeNotificationSubscription(notificationListener.current);
+        }
+        if (responseListener.current) {
+          Notifications.removeNotificationSubscription(responseListener.current);
+        }
+      }
+      appStateSubscription.remove();
+    };
   }, []);
 
   const handleCloseReport = async () => {
@@ -110,7 +158,7 @@ export default function App() {
 
     return (
       <>
-        <NavigationContainer>
+        <NavigationContainer ref={navigationRef}>
           <Tab.Navigator
             screenOptions={{
               headerShown: false,

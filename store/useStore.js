@@ -1,7 +1,8 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { POKEMON_LINES, SPECIAL_SIDEQUESTS } from '../constants/pokemon';
-import { supabase } from '../lib/supabase';
+import { supabase, savePokemonXPToSupabase, saveGoalToSupabase, updateGoalInSupabase } from '../lib/supabase';
 import { checkLegendaryUnlocks } from '../lib/checkLegendaryUnlocks';
 import { checkDailySidequests } from '../lib/checkSidequests';
 import { checkBadgeUnlocks } from '../lib/checkBadgeUnlocks';
@@ -13,7 +14,9 @@ import { RIVAL_TRAINERS } from '../constants/trainers';
 const STORAGE_KEY = 'pokegrow:store:v2';
 const isUuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
-export const useStore = create((set, get) => ({
+export const useStore = create(
+  persist(
+    (set, get) => ({
   goals: [],
   pokemonRoster: POKEMON_LINES.flatMap((p, index) => {
     const isParty = index < 6;
@@ -507,20 +510,13 @@ export const useStore = create((set, get) => ({
 
     // 1. Save to Supabase (streaks, complete status)
     if (isUuid(goalId)) {
-      try {
-        await supabase
-          .from('goals')
-          .update({
-            is_complete: true,
-            completed_at: completedAt,
-            last_completed_date: today,
-            current_streak: currentStreak,
-            best_streak: bestStreak,
-          })
-          .eq('id', goalId);
-      } catch (err) {
-        console.warn('Supabase goals complete update exception:', err);
-      }
+      await updateGoalInSupabase(goalId, {
+        is_complete: true,
+        completed_at: completedAt,
+        last_completed_date: today,
+        current_streak: currentStreak,
+        best_streak: bestStreak,
+      });
     }
 
     // 2. Update local state
@@ -665,6 +661,9 @@ export const useStore = create((set, get) => ({
         toId: lineFreq.stages[pokemon.evolution_stage + 1].id,
       } : null,
     }));
+
+    // Save XP update to Supabase
+    savePokemonXPToSupabase(pokemonType, normalizedRepeat, newXP, pokemon.evolution_stage);
   },
 
   confirmEvolution: async () => {
@@ -687,6 +686,10 @@ export const useStore = create((set, get) => ({
     }));
 
     await addDiaryEntry(pendingEvolution.pokemonType, 'evolution', entryText);
+
+    // Save Evolution update to Supabase (stage increments, XP resets to 0)
+    await savePokemonXPToSupabase(pendingEvolution.pokemonType, pendingEvolution.repeatType, 0, pendingEvolution.toStage);
+
     await get().checkBadges();
   },
 
@@ -944,57 +947,34 @@ export const useStore = create((set, get) => ({
       return false;
     }
   },
-}));
-
-// Hydrate store from AsyncStorage
-(async () => {
-  try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const data = JSON.parse(raw);
-      useStore.setState({
-        goals: data.goals ?? useStore.getState().goals,
-        pokemonRoster: data.pokemonRoster ?? useStore.getState().pokemonRoster,
-        todayXP: data.todayXP ?? useStore.getState().todayXP,
-        appStats: data.appStats ?? useStore.getState().appStats,
-        unlockedLegendaries: data.unlockedLegendaries ?? useStore.getState().unlockedLegendaries,
-        completedSidequestIds: data.completedSidequestIds ?? useStore.getState().completedSidequestIds,
-        earnedBadgeKeys: data.earnedBadgeKeys ?? useStore.getState().earnedBadgeKeys,
-        pokemonNicknames: data.pokemonNicknames ?? useStore.getState().pokemonNicknames,
-        pokemonDiary: data.pokemonDiary ?? useStore.getState().pokemonDiary,
-        unlockedTrainerIds: data.unlockedTrainerIds ?? useStore.getState().unlockedTrainerIds,
-        activeChallenge: data.activeChallenge ?? useStore.getState().activeChallenge,
-      });
-    }
-  } catch (e) {}
-
-  // Sync diary records and trainer states from Supabase
-  try {
-    await useStore.getState().loadPokemonDiary();
-  } catch (err) {}
-  try {
-    await useStore.getState().loadTrainerData();
-  } catch (err) {}
-})();
-
-// Subscribe to store changes and persist selected slices
-useStore.subscribe(
-  async (state) => {
-    try {
-      const slice = {
-        goals: state.goals,
-        pokemonRoster: state.pokemonRoster,
-        todayXP: state.todayXP,
-        appStats: state.appStats,
-        unlockedLegendaries: state.unlockedLegendaries,
-        completedSidequestIds: state.completedSidequestIds,
-        earnedBadgeKeys: state.earnedBadgeKeys,
-        pokemonNicknames: state.pokemonNicknames,
-        pokemonDiary: state.pokemonDiary,
-        unlockedTrainerIds: state.unlockedTrainerIds,
-        activeChallenge: state.activeChallenge,
-      };
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(slice));
-    } catch (e) {}
+  {
+    name: 'pokegrow-storage',
+    storage: createJSONStorage(() => AsyncStorage),
+    partialize: (state) => ({
+      goals: state.goals,
+      pokemonRoster: state.pokemonRoster,
+      todayXP: state.todayXP,
+      appStats: state.appStats,
+      unlockedLegendaries: state.unlockedLegendaries,
+      completedSidequestIds: state.completedSidequestIds,
+      earnedBadgeKeys: state.earnedBadgeKeys,
+      pokemonNicknames: state.pokemonNicknames,
+      pokemonDiary: state.pokemonDiary,
+      unlockedTrainerIds: state.unlockedTrainerIds,
+      activeChallenge: state.activeChallenge,
+    }),
   }
+)
 );
+
+// Sync diary records and trainer states from Supabase
+(async () => {
+  setTimeout(async () => {
+    try {
+      await useStore.getState().loadPokemonDiary();
+    } catch (err) {}
+    try {
+      await useStore.getState().loadTrainerData();
+    } catch (err) {}
+  }, 100);
+})();

@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useStore } from '../store/useStore';
 import { COLORS } from '../constants/colors';
+import { setupAllNotifications } from '../lib/notifications';
 import { POKEMON_LINES, SPRITE_URL } from '../constants/pokemon';
 import { ALL_BADGES, BADGE_REGIONS } from '../constants/badgeDefinitions';
 import { supabase } from '../lib/supabase';
@@ -107,10 +108,14 @@ export default function ProfileScreen() {
   const [tempAvatarId, setTempAvatarId] = useState(4);
 
   // Settings Toggles state
-  const [morningReminder, setMorningReminder] = useState(true);
-  const [eveningReminder, setEveningReminder] = useState(true);
-  const [streakWarnings, setStreakWarnings] = useState(true);
-  const [evolutionAlerts, setEvolutionAlerts] = useState(true);
+  const [notifSettings, setNotifSettings] = useState({
+    morning: true,
+    midday: true,
+    evening: true,
+    streak: true,
+    rival: true,
+    weekly: true,
+  });
 
   // Party mode easter egg state
   const [tapCount, setTapCount] = useState(0);
@@ -126,15 +131,25 @@ export default function ProfileScreen() {
 
       // Load Settings Preferences & Trainer profile from AsyncStorage
       try {
-        const morning = await AsyncStorage.getItem('pref:morning_reminder');
-        const evening = await AsyncStorage.getItem('pref:evening_reminder');
-        const streak = await AsyncStorage.getItem('pref:streak_warnings');
-        const evolution = await AsyncStorage.getItem('pref:evolution_alerts');
-
-        if (morning !== null) setMorningReminder(JSON.parse(morning));
-        if (evening !== null) setEveningReminder(JSON.parse(evening));
-        if (streak !== null) setStreakWarnings(JSON.parse(streak));
-        if (evolution !== null) setEvolutionAlerts(JSON.parse(evolution));
+        const val = await AsyncStorage.getItem('notif_settings');
+        if (val) {
+          setNotifSettings(JSON.parse(val));
+        } else {
+          // Backward compatibility check
+          const morning = await AsyncStorage.getItem('pref:morning_reminder');
+          const evening = await AsyncStorage.getItem('pref:evening_reminder');
+          const streak = await AsyncStorage.getItem('pref:streak_warnings');
+          const updated = {
+            morning: morning !== null ? JSON.parse(morning) : true,
+            midday: true,
+            evening: evening !== null ? JSON.parse(evening) : true,
+            streak: streak !== null ? JSON.parse(streak) : true,
+            rival: true,
+            weekly: true,
+          };
+          setNotifSettings(updated);
+          await AsyncStorage.setItem('notif_settings', JSON.stringify(updated));
+        }
 
         const savedName = await AsyncStorage.getItem('pref:trainer_name');
         const savedAvatar = await AsyncStorage.getItem('pref:trainer_avatar_id');
@@ -255,11 +270,17 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleToggle = async (key, val, setter) => {
-    setter(val);
+  const handleToggle = async (key, val) => {
+    const updated = { ...notifSettings, [key]: val };
+    setNotifSettings(updated);
     try {
-      await AsyncStorage.setItem(key, JSON.stringify(val));
-    } catch (e) {}
+      await AsyncStorage.setItem('notif_settings', JSON.stringify(updated));
+      if (Platform.OS !== 'web') {
+        await setupAllNotifications(appStats, 'Blue', "Smell ya later!");
+      }
+    } catch (e) {
+      console.warn('Failed to save notification settings:', e);
+    }
   };
 
   const handleResetJourney = () => {
@@ -676,52 +697,80 @@ export default function ProfileScreen() {
               <Text style={styles.settingsDesc}>Get daily goal overview at 8:00 AM</Text>
             </View>
             <Switch
-              value={morningReminder}
-              onValueChange={(val) => handleToggle('pref:morning_reminder', val, setMorningReminder)}
-              trackColor={{ false: COLORS.BORDER, true: COLORS.YELLOW }}
-              thumbColor={Platform.OS === 'ios' ? '#fff' : morningReminder ? '#000' : '#888'}
+              value={notifSettings.morning}
+              onValueChange={(val) => handleToggle('morning', val)}
+              trackColor={{ false: COLORS.BORDER, true: 'rgba(255, 203, 5, 0.3)' }}
+              thumbColor={COLORS.YELLOW}
             />
           </View>
 
-          {/* Evening Reminder */}
+          {/* Midday Check-in */}
           <View style={styles.settingsRow}>
             <View style={styles.settingsInfo}>
-              <Text style={styles.settingsTitle}>Evening Reminder</Text>
+              <Text style={styles.settingsTitle}>Midday Check-in</Text>
+              <Text style={styles.settingsDesc}>Track your mid-day goal progress at 1:00 PM</Text>
+            </View>
+            <Switch
+              value={notifSettings.midday}
+              onValueChange={(val) => handleToggle('midday', val)}
+              trackColor={{ false: COLORS.BORDER, true: 'rgba(255, 203, 5, 0.3)' }}
+              thumbColor={COLORS.YELLOW}
+            />
+          </View>
+
+          {/* Evening Check-in */}
+          <View style={styles.settingsRow}>
+            <View style={styles.settingsInfo}>
+              <Text style={styles.settingsTitle}>Evening Check-in</Text>
               <Text style={styles.settingsDesc}>Reflect and write journal at 9:00 PM</Text>
             </View>
             <Switch
-              value={eveningReminder}
-              onValueChange={(val) => handleToggle('pref:evening_reminder', val, setEveningReminder)}
-              trackColor={{ false: COLORS.BORDER, true: COLORS.YELLOW }}
-              thumbColor={Platform.OS === 'ios' ? '#fff' : eveningReminder ? '#000' : '#888'}
+              value={notifSettings.evening}
+              onValueChange={(val) => handleToggle('evening', val)}
+              trackColor={{ false: COLORS.BORDER, true: 'rgba(255, 203, 5, 0.3)' }}
+              thumbColor={COLORS.YELLOW}
             />
           </View>
 
           {/* Streak Warning */}
           <View style={styles.settingsRow}>
             <View style={styles.settingsInfo}>
-              <Text style={styles.settingsTitle}>Streak Warnings</Text>
-              <Text style={styles.settingsDesc}>Alert when streak is in danger of breaking</Text>
+              <Text style={styles.settingsTitle}>Streak Warning</Text>
+              <Text style={styles.settingsDesc}>Alert when streak is in danger of breaking at 10:00 PM</Text>
             </View>
             <Switch
-              value={streakWarnings}
-              onValueChange={(val) => handleToggle('pref:streak_warnings', val, setStreakWarnings)}
-              trackColor={{ false: COLORS.BORDER, true: COLORS.YELLOW }}
-              thumbColor={Platform.OS === 'ios' ? '#fff' : streakWarnings ? '#000' : '#888'}
+              value={notifSettings.streak}
+              onValueChange={(val) => handleToggle('streak', val)}
+              trackColor={{ false: COLORS.BORDER, true: 'rgba(255, 203, 5, 0.3)' }}
+              thumbColor={COLORS.YELLOW}
             />
           </View>
 
-          {/* Evolution Alerts */}
+          {/* Rival Daily Taunt */}
           <View style={styles.settingsRow}>
             <View style={styles.settingsInfo}>
-              <Text style={styles.settingsTitle}>Evolution Alerts</Text>
-              <Text style={styles.settingsDesc}>Get notified when Pokémon are ready to evolve</Text>
+              <Text style={styles.settingsTitle}>Rival Daily Taunt</Text>
+              <Text style={styles.settingsDesc}>Rival Blue taunts you daily at 10:00 AM</Text>
             </View>
             <Switch
-              value={evolutionAlerts}
-              onValueChange={(val) => handleToggle('pref:evolution_alerts', val, setEvolutionAlerts)}
-              trackColor={{ false: COLORS.BORDER, true: COLORS.YELLOW }}
-              thumbColor={Platform.OS === 'ios' ? '#fff' : evolutionAlerts ? '#000' : '#888'}
+              value={notifSettings.rival}
+              onValueChange={(val) => handleToggle('rival', val)}
+              trackColor={{ false: COLORS.BORDER, true: 'rgba(255, 203, 5, 0.3)' }}
+              thumbColor={COLORS.YELLOW}
+            />
+          </View>
+
+          {/* Weekly Report */}
+          <View style={styles.settingsRow}>
+            <View style={styles.settingsInfo}>
+              <Text style={styles.settingsTitle}>Weekly Report</Text>
+              <Text style={styles.settingsDesc}>See how your team performed Sunday at 8:00 PM</Text>
+            </View>
+            <Switch
+              value={notifSettings.weekly}
+              onValueChange={(val) => handleToggle('weekly', val)}
+              trackColor={{ false: COLORS.BORDER, true: 'rgba(255, 203, 5, 0.3)' }}
+              thumbColor={COLORS.YELLOW}
             />
           </View>
         </View>

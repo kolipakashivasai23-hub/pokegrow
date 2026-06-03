@@ -11,11 +11,12 @@ import {
   KeyboardAvoidingView,
   Platform
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import { COLORS } from '../constants/colors';
 import { SPRITE_URL } from '../constants/pokemon';
 import { useStore } from '../store/useStore';
+import PokemonSprite from '../components/PokemonSprite';
 
 const MOODS = [
   { emoji: '😊', label: 'Happy' },
@@ -25,6 +26,7 @@ const MOODS = [
 ];
 
 export default function JournalScreen() {
+  const insets = useSafeAreaInsets();
   const checkBadges = useStore((state) => state.checkBadges);
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -217,9 +219,10 @@ export default function JournalScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <View style={[styles.safe, { paddingTop: insets.top }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
         style={{ flex: 1 }}
       >
         <ScrollView 
@@ -280,7 +283,7 @@ export default function JournalScreen() {
         {/* Section 2.5 — Pokémon of the Day Reflection panel */}
         <Text style={styles.sectionTitle}>REFLECT WITH THE DAY'S MASCOT</Text>
         <View style={styles.mascotCard}>
-          <Image source={{ uri: SPRITE_URL(pokemonOfTheDay.id) }} style={styles.mascotSprite} />
+          <PokemonSprite pokemonId={pokemonOfTheDay.id} size={60} />
           <View style={styles.speechBubble}>
             <View style={styles.speechArrow} />
             <Text style={styles.mascotName}>{pokemonOfTheDay.name.toUpperCase()}</Text>
@@ -408,9 +411,9 @@ export default function JournalScreen() {
               >
                 <View style={styles.pastCardHeader}>
                   <View style={styles.pastCardDateRow}>
-                    {parsed.podId && (
-                      <Image source={{ uri: SPRITE_URL(parsed.podId) }} style={styles.pastCardPodSprite} />
-                    )}
+                    {parsed.podId ? (
+                      <PokemonSprite pokemonId={parsed.podId} size={24} />
+                    ) : null}
                     <Text style={styles.pastCardDate}>{formatPastDate(entry.date)}</Text>
                   </View>
                   <View style={styles.pastCardRight}>
@@ -441,7 +444,7 @@ export default function JournalScreen() {
           <Text style={styles.toastText}>Saved! ✓</Text>
         </View>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 

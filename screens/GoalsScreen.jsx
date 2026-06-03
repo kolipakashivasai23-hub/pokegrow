@@ -13,10 +13,12 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../store/useStore';
 import { COLORS } from '../constants/colors';
 import { POKEMON_LINES, SPRITE_URL } from '../constants/pokemon';
-import { supabase } from '../lib/supabase';
+import { supabase, saveGoalToSupabase, updateGoalInSupabase } from '../lib/supabase';
+import PokemonSprite from '../components/PokemonSprite';
 
 const TAB_OPTIONS = [
   { id: 'daily', label: 'Daily' },
@@ -42,6 +44,7 @@ const difficultyMap = Object.fromEntries(DIFFICULTY_OPTIONS.map((option) => [opt
 const typeLabelMap = { daily: 'Daily', weekly: 'Weekly', longterm: 'Long Term' };
 
 export default function GoalsScreen() {
+  const insets = useSafeAreaInsets();
   const { setGoals, addGoal, completeGoal } = useStore();
   const [goals, setLocalGoals] = useState([]);
   const [selectedTab, setSelectedTab] = useState('daily');
@@ -65,6 +68,7 @@ export default function GoalsScreen() {
         label: starter.name,
         area: line.area,
         sprite: SPRITE_URL(starter.id),
+        spriteId: starter.id,
         emoji: line.emoji,
       };
     });
@@ -121,11 +125,7 @@ export default function GoalsScreen() {
     let error = null;
     if (isUuid(goal.id)) {
       try {
-        const result = await supabase
-          .from('goals')
-          .update({ is_complete: true, completed_at: completedAt, last_completed_date: today })
-          .eq('id', goal.id);
-        error = result.error;
+        await updateGoalInSupabase(goal.id, { is_complete: true, completed_at: completedAt, last_completed_date: today });
       } catch (err) {
         console.warn('Supabase completeGoal exception, falling back locally:', err);
       }
@@ -140,10 +140,6 @@ export default function GoalsScreen() {
         item.id === goal.id ? { ...item, is_complete: true, completed_at: completedAt, last_completed_date: today } : item
       ));
     };
-
-    if (error) {
-      console.warn('Supabase completeGoal failed, applying local state:', error);
-    }
 
     updateLocal();
   }
@@ -193,13 +189,11 @@ export default function GoalsScreen() {
     let backendError = null;
 
     try {
-      const response = await supabase.from('goals').insert([payload]).select('*');
-      if (response.error) {
-        backendError = response.error;
-      } else if (Array.isArray(response.data) && response.data.length > 0) {
-        createdGoal = response.data[0];
-      } else if (response.data) {
-        createdGoal = response.data;
+      const data = await saveGoalToSupabase(payload);
+      if (Array.isArray(data) && data.length > 0) {
+        createdGoal = data[0];
+      } else if (data) {
+        createdGoal = data;
       }
     } catch (error) {
       backendError = error;
@@ -298,7 +292,7 @@ export default function GoalsScreen() {
 
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <View style={[styles.safe, { paddingTop: insets.top }]}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="always">
         <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>MY GOALS</Text>
@@ -330,12 +324,7 @@ export default function GoalsScreen() {
           </View>
         ) : filteredGoals.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Image 
-              source={{ 
-                uri: SPRITE_URL(selectedTab === 'daily' ? 4 : selectedTab === 'weekly' ? 656 : 447) 
-              }} 
-              style={styles.emptySprite} 
-            />
+            <PokemonSprite pokemonId={selectedTab === 'daily' ? 4 : selectedTab === 'weekly' ? 656 : 447} size={80} />
             <Text style={styles.emptyText}>No {typeLabelMap[selectedTab]} goals yet</Text>
             <Text style={styles.emptySubtext}>Tap + to add one</Text>
           </View>
@@ -348,6 +337,7 @@ export default function GoalsScreen() {
         <View style={styles.modalOverlay}>
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
             style={styles.modalContent}
           >
             <ScrollView contentContainerStyle={styles.modalScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="always">
@@ -432,7 +422,7 @@ export default function GoalsScreen() {
                       style={[styles.pokemonCard, active && styles.pokemonCardActive]}
                       onPress={() => setPokemonType(pokemon.id)}
                     >
-                      <Image source={{ uri: pokemon.sprite }} style={styles.pokemonSprite} />
+                      <PokemonSprite pokemonId={pokemon.spriteId} size={70} />
                       <Text style={styles.pokemonName}>{pokemon.label}</Text>
                       <Text style={styles.pokemonArea}>{pokemon.area}</Text>
                     </TouchableOpacity>
@@ -448,7 +438,7 @@ export default function GoalsScreen() {
           </KeyboardAvoidingView>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -456,9 +446,28 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.BG },
   scroll: { flex: 1 },
   container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.BORDER,
+    backgroundColor: COLORS.BG,
+  },
   headerTitle: { color: COLORS.YELLOW, fontFamily: 'Nunito_900Black', fontSize: 24 },
-  addButton: { width: 38, height: 38, borderRadius: 12, backgroundColor: COLORS.YELLOW, alignItems: 'center', justifyContent: 'center' },
+  addButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: COLORS.YELLOW,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#e6b800',
+  },
   addButtonText: { color: '#000', fontSize: 24, lineHeight: 24, fontWeight: '900' },
   tabsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
   tabButton: { flex: 1, borderRadius: 14, paddingVertical: 10, marginHorizontal: 4, alignItems: 'center', justifyContent: 'center' },

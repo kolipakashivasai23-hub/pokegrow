@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
 import { COLORS } from '../constants/colors';
 import { POKEMON_LINES, LEGENDARY_POKEMON, SPRITE_URL, RARITY_COLORS } from '../constants/pokemon';
 import DiaryModal from '../components/DiaryModal';
+import PokemonSprite from '../components/PokemonSprite';
 
 export default function PokedexScreen() {
+  const insets = useSafeAreaInsets();
   const pokemonRoster = useStore((state) => state.pokemonRoster);
   const unlockedLegendaries = useStore((state) => state.unlockedLegendaries) || [];
   const loadUnlockedLegendaries = useStore((state) => state.loadUnlockedLegendaries);
@@ -75,7 +77,7 @@ export default function PokedexScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <View style={[styles.safe, { paddingTop: insets.top }]}>
       <ScrollView 
         style={styles.scroll} 
         contentContainerStyle={styles.container} 
@@ -161,12 +163,10 @@ export default function PokedexScreen() {
                                 styles.spriteContainer,
                                 isCurrent && styles.currentSpriteContainer
                               ]}>
-                                <Image
-                                  source={{ uri: SPRITE_URL(stage.id) }}
-                                  style={[
-                                    styles.sprite,
-                                    isFuture && styles.lockedSprite
-                                  ]}
+                                <PokemonSprite
+                                  pokemonId={stage.id}
+                                  size={56}
+                                  style={isFuture ? styles.lockedSprite : styles.sprite}
                                 />
                                 {isPast && (
                                   <View style={styles.checkBadge}>
@@ -234,7 +234,7 @@ export default function PokedexScreen() {
               key={pokemon.id} 
               style={[
                 styles.legendaryCard,
-                isUnlocked && { borderColor: '#fbbf24', borderWidth: 1 }
+                isUnlocked && { borderColor: COLORS.YELLOW, borderWidth: 1.5 }
               ]}
             >
               {/* Left Side: Sprite */}
@@ -242,12 +242,10 @@ export default function PokedexScreen() {
                 styles.legendarySpriteWrapper,
                 isUnlocked && { borderColor: '#fbbf24', borderWidth: 2, borderRadius: 12 }
               ]}>
-                <Image
-                  source={{ uri: SPRITE_URL(pokemon.id) }}
-                  style={[
-                    styles.legendarySprite,
-                    !isUnlocked && styles.lockedLegendarySprite
-                  ]}
+                <PokemonSprite
+                  pokemonId={pokemon.id}
+                  size={64}
+                  style={!isUnlocked ? styles.lockedLegendarySprite : styles.legendarySprite}
                 />
               </View>
 
@@ -292,6 +290,7 @@ export default function PokedexScreen() {
         <View style={styles.modalBackdrop}>
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
             style={styles.modalContent}
           >
             <Text style={styles.modalTitle}>RENAME COMPANION</Text>
@@ -338,7 +337,7 @@ export default function PokedexScreen() {
           entries={pokemonDiary}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -540,7 +539,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'transparent',
+    borderColor: COLORS.BORDER,
   },
   legendarySpriteWrapper: {
     width: 68,
