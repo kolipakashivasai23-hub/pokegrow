@@ -1,0 +1,17 @@
+export const DAILY_QUOTES = [
+  { quote: "The more you sweat in training, the less you bleed in battle.", pokemon: 'Lucario', pokemonId: 448 },
+  { quote: "It does not matter how slowly you go as long as you do not stop.", pokemon: 'Snorlax', pokemonId: 143 },
+  { quote: "A small daily task, if it be really daily, will beat the labours of a spasmodic Hercules.", pokemon: 'Riolu', pokemonId: 447 },
+  { quote: "Success is the sum of small efforts repeated day in and day out.", pokemon: 'Charmander', pokemonId: 4 },
+  { quote: "You do not rise to the level of your goals, you fall to the level of your systems.", pokemon: 'Greninja', pokemonId: 658 },
+  { quote: "Discipline is choosing between what you want now and what you want most.", pokemon: 'Gardevoir', pokemonId: 282 },
+  { quote: "The secret of getting ahead is getting started.", pokemon: 'Pichu', pokemonId: 172 },
+  { quote: "Hard work beats talent when talent does not work hard.", pokemon: 'Lucario', pokemonId: 448 },
+  { quote: "Champions keep playing until they get it right.", pokemon: 'Charizard', pokemonId: 6 },
+  { quote: "Push yourself because no one else is going to do it for you.", pokemon: 'Hydreigon', pokemonId: 635 },
+  { quote: "Great things never come from comfort zones.", pokemon: 'Garchomp', pokemonId: 445 },
+  { quote: "Dream big and dare to fail.", pokemon: 'Rayquaza', pokemonId: 384 },
+  { quote: "Do something today that your future self will thank you for.", pokemon: 'Celebi', pokemonId: 251 },
+  { quote: "Believe you can and you are halfway there.", pokemon: 'Mewtwo', pokemonId: 150 },
+  { quote: "It always seems impossible until it is done.", pokemon: 'Alakazam', pokemonId: 65 },
+];

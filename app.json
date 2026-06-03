@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "PokéGrow",
+    "slug": "pokegrow",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0a0a0f"
+      },
+      "package": "com.pokegrow.app"
+    },
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "sdkVersion": "56.0.0",
+    "plugins": [
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0a0a0f"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7e9d7ee9-d0b2-446f-ab17-4ff6d732a561"
+      }
+    }
+  }
+}
